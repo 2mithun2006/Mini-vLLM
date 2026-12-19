@@ -1,4 +1,4 @@
-# mini-vLLM
+# Mini-vLLM
 
 An LLM serving engine written from scratch in about 3,400 lines of PyTorch and Triton. It runs small open models
 (Qwen2.5, Qwen3 and Llama-architecture models; tested with Qwen2.5-0.5B/1.5B, Qwen3-0.6B and SmolLM2-135M) for many
