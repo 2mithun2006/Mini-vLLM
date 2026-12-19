@@ -148,7 +148,7 @@ class EngineConfig:
 
     # Weight-only quantization of the linear layers: None | "int8" | "int4"
     quantization: str | None = None
-    quant_group_size: int = 128  # INT4 group size along the input dimension
+    quant_group_size: int = 64  # INT4 group size along the input dimension
 
     # Speculative decoding
     speculative_model: str | None = None

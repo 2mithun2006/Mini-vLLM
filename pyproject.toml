@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "minivllm"
+version = "0.1.0"
+description = "A small, readable LLM serving engine: paged KV cache, continuous batching, prefix caching, INT8/INT4, speculative decoding, OpenAI-compatible streaming API"
+requires-python = ">=3.10"
+dependencies = [
+  "torch>=2.4",
+  "transformers>=4.45",
+  "safetensors",
+  "huggingface_hub",
+  "numpy",
+  "fastapi",
+  "uvicorn",
+  "pydantic>=2",
+]
+
+[project.optional-dependencies]
+gpu = ["triton>=3.0"]
+dev = ["pytest", "openai", "matplotlib", "peft", "httpx", "tqdm"]
+
+[tool.setuptools.packages.find]
+include = ["minivllm*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests", "."]
+addopts = "-q"
