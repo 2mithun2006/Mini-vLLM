@@ -80,6 +80,6 @@ def test_model_quality_int8_int4(device, dtype):
     agree4 = (lg_4.argmax(-1) == lg_fp.argmax(-1)).float().mean().item()
     print(f"\nppl fp={ppl_fp:.3f} int8={ppl_8:.3f} int4={ppl_4:.3f}; top-1 agreement int8={agree8:.3f} int4={agree4:.3f}")
     # Catches real bugs (a broken kernel gives ppl in the thousands) while allowing the known
-    # round-to-nearest INT4 degradation on a 0.5B model; see benchmarks/eval_quant.py for wikitext numbers.
+    # round-to-nearest INT4 degradation on a 0.5B model; see `benchmarks/bench_features.py quant` for wikitext-2 numbers.
     assert ppl_8 < ppl_fp * 1.03 and agree8 > 0.90
     assert ppl_4 < ppl_fp * 1.30 and agree4 > 0.60

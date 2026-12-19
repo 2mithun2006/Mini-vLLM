@@ -1,0 +1,67 @@
+{
+  "name": "offline_hf",
+  "time": "2026-12-19 07:37:22",
+  "device": {
+    "python": "3.13.18",
+    "torch": "2.16.0+cu132",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "threads": 4
+  },
+  "system": "hf",
+  "model": "Qwen2.5-0.5B-Instruct",
+  "dtype": "bfloat16",
+  "input_len": [
+    64,
+    512
+  ],
+  "output_len": [
+    16,
+    256
+  ],
+  "rows": [
+    {
+      "elapsed_s": 132.59581807799987,
+      "output_tokens": 2743,
+      "prompt_tokens": 5525,
+      "generated_tokens_incl_waste": 2743,
+      "kv_peak_bytes": 8527872,
+      "batch_size": 1,
+      "num_requests": 16,
+      "output_tok_s": 20.68692693148454,
+      "total_tok_s": 62.35490771765008
+    },
+    {
+      "elapsed_s": 96.67021599000009,
+      "output_tokens": 4552,
+      "prompt_tokens": 10450,
+      "generated_tokens_incl_waste": 7296,
+      "kv_peak_bytes": 73924608,
+      "batch_size": 8,
+      "num_requests": 32,
+      "output_tok_s": 47.08792623853116,
+      "total_tok_s": 155.18740541090608
+    },
+    {
+      "elapsed_s": 89.62823558700029,
+      "output_tokens": 9279,
+      "prompt_tokens": 19502,
+      "generated_tokens_incl_waste": 15840,
+      "kv_peak_bytes": 295698432,
+      "batch_size": 32,
+      "num_requests": 64,
+      "output_tok_s": 103.52764326140354,
+      "total_tok_s": 321.11532500338996
+    },
+    {
+      "elapsed_s": 79.29283768699997,
+      "output_tokens": 9279,
+      "prompt_tokens": 19502,
+      "generated_tokens_incl_waste": 16256,
+      "kv_peak_bytes": 601620480,
+      "batch_size": 64,
+      "num_requests": 64,
+      "output_tok_s": 117.02191863315403,
+      "total_tok_s": 362.97099258333935
+    }
+  ]
+}

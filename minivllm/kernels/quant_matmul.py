@@ -15,12 +15,14 @@ import torch
 import triton
 import triton.language as tl
 
+from minivllm.kernels.paged_attention import dot_precision
+
 
 @triton.jit
 def _w8a16_kernel(
     X, W, S, Y, M, N, K,
     stride_xm, stride_wn, stride_ym,
-    BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr, BLOCK_K: tl.constexpr,
+    BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr, BLOCK_K: tl.constexpr, DOT_PRECISION: tl.constexpr,
 ):
     pid_m = tl.program_id(0)
     pid_n = tl.program_id(1)
@@ -35,7 +37,7 @@ def _w8a16_kernel(
         k_mask = kk < K
         x = tl.load(X + offs_m[:, None] * stride_xm + kk[None, :], mask=m_mask[:, None] & k_mask[None, :], other=0.0)
         w = tl.load(W + offs_n[None, :] * stride_wn + kk[:, None], mask=n_mask[None, :] & k_mask[:, None], other=0)
-        acc += tl.dot(x, w.to(x.dtype))
+        acc += tl.dot(x, w.to(x.dtype), input_precision=DOT_PRECISION)
     s = tl.load(S + offs_n, mask=n_mask, other=0.0)
     y = acc * s[None, :]
     tl.store(Y + offs_m[:, None] * stride_ym + offs_n[None, :], y.to(Y.dtype.element_ty), mask=m_mask[:, None] & n_mask[None, :])
@@ -46,7 +48,7 @@ def _w4a16_kernel(
     X, W, S, Z, Y, M, N, K,
     stride_xm, stride_wn, stride_sn, stride_ym,
     GROUP_SIZE: tl.constexpr,
-    BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr, BLOCK_K: tl.constexpr,
+    BLOCK_M: tl.constexpr, BLOCK_N: tl.constexpr, BLOCK_K: tl.constexpr, DOT_PRECISION: tl.constexpr,
 ):
     pid_m = tl.program_id(0)
     pid_n = tl.program_id(1)
@@ -69,8 +71,8 @@ def _w4a16_kernel(
         x_odd = tl.load(X + offs_m[:, None] * stride_xm + (2 * kb + 1)[None, :], mask=m_mask[:, None] & kb_mask[None, :], other=0.0)
         w_lo = ((lo - z[None, :]) * s[None, :]).to(x_even.dtype)
         w_hi = ((hi - z[None, :]) * s[None, :]).to(x_even.dtype)
-        acc += tl.dot(x_even, w_lo)
-        acc += tl.dot(x_odd, w_hi)
+        acc += tl.dot(x_even, w_lo, input_precision=DOT_PRECISION)
+        acc += tl.dot(x_odd, w_hi, input_precision=DOT_PRECISION)
     tl.store(Y + offs_m[:, None] * stride_ym + offs_n[None, :], acc.to(Y.dtype.element_ty), mask=m_mask[:, None] & n_mask[None, :])
 
 
@@ -92,7 +94,8 @@ def w8a16_matmul(x: torch.Tensor, q: torch.Tensor, scale: torch.Tensor) -> torch
     bm, bn = _tiles(M)
     bk = 64 if M > 64 else 128
     grid = (triton.cdiv(M, bm), triton.cdiv(N, bn))
-    _w8a16_kernel[grid](x, q, scale, y, M, N, K, x.stride(0), q.stride(0), y.stride(0), BLOCK_M=bm, BLOCK_N=bn, BLOCK_K=bk, num_warps=4)
+    _w8a16_kernel[grid](x, q, scale, y, M, N, K, x.stride(0), q.stride(0), y.stride(0), BLOCK_M=bm, BLOCK_N=bn, BLOCK_K=bk,
+                         DOT_PRECISION=dot_precision(x.dtype), num_warps=4)
     return y
 
 
@@ -109,6 +112,6 @@ def w4a16_matmul(x: torch.Tensor, packed: torch.Tensor, scale: torch.Tensor, zer
     _w4a16_kernel[grid](
         x, packed, scale, zero, y, M, N, K,
         x.stride(0), packed.stride(0), scale.stride(0), y.stride(0),
-        GROUP_SIZE=group_size, BLOCK_M=bm, BLOCK_N=bn, BLOCK_K=bk, num_warps=4,
+        GROUP_SIZE=group_size, BLOCK_M=bm, BLOCK_N=bn, BLOCK_K=bk, DOT_PRECISION=dot_precision(x.dtype), num_warps=4,
     )
     return y

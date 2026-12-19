@@ -37,6 +37,7 @@ def _paged_attn_kernel(
     BLOCK_Q: tl.constexpr,
     BLOCK_M: tl.constexpr,
     BLOCK_N: tl.constexpr,
+    DOT_PRECISION: tl.constexpr,
 ):
     tile = tl.program_id(0)
     kv_head = tl.program_id(1)
@@ -74,7 +75,7 @@ def _paged_attn_kernel(
         off = kv_pos % KV_BLOCK_SIZE
         k_ptrs = K_cache + blk[None, :] * stride_kb + off[None, :] * stride_ks + kv_head * stride_kh + offs_d[:, None]
         k = tl.load(k_ptrs, mask=n_valid[None, :] & d_valid[:, None], other=0.0)  # [D, N]
-        s = tl.dot(q, k) * scale  # [M, N] fp32
+        s = tl.dot(q, k, input_precision=DOT_PRECISION) * scale  # [M, N] fp32
         keep = (kv_pos[None, :] <= q_pos[:, None]) & n_valid[None, :]
         s = tl.where(keep, s, float("-inf"))
         m_new = tl.maximum(m_i, tl.max(s, 1))
@@ -84,13 +85,18 @@ def _paged_attn_kernel(
         l_i = l_i * alpha + tl.sum(p, 1)
         v_ptrs = V_cache + blk[:, None] * stride_vb + off[:, None] * stride_vs + kv_head * stride_vh + offs_d[None, :]
         v = tl.load(v_ptrs, mask=n_valid[:, None] & d_valid[None, :], other=0.0)  # [N, D]
-        acc = acc * alpha[:, None] + tl.dot(p.to(v.dtype), v)
+        acc = acc * alpha[:, None] + tl.dot(p.to(v.dtype), v, input_precision=DOT_PRECISION)
         m_i = m_new
 
     l_safe = tl.where(l_i == 0.0, 1.0, l_i)
     acc = acc / l_safe[:, None]
     o_ptrs = O + (q_start + q_tok)[:, None] * stride_ot + q_head[:, None] * stride_oh + offs_d[None, :]
     tl.store(o_ptrs, acc.to(O.dtype.element_ty), mask=m_valid[:, None] & d_valid[None, :])
+
+
+def dot_precision(dtype: torch.dtype) -> str:
+    """float32 runs stay exact ("ieee"): Triton would otherwise use TF32 on Ampere and newer GPUs."""
+    return "ieee" if dtype == torch.float32 else "tf32"
 
 
 def paged_attention(q: torch.Tensor, k_cache: torch.Tensor, v_cache: torch.Tensor, meta, scale: float) -> torch.Tensor:
@@ -121,6 +127,7 @@ def paged_attention(q: torch.Tensor, k_cache: torch.Tensor, v_cache: torch.Tenso
         BLOCK_Q=block_q,
         BLOCK_M=block_m,
         BLOCK_N=block_n,
+        DOT_PRECISION=dot_precision(q.dtype),
         num_warps=4 if block_m <= 64 else 8,
         num_stages=2,
     )

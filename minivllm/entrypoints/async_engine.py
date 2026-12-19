@@ -3,6 +3,12 @@
 Request handlers (asyncio) hand prompts to the engine thread through a locked inbox;
 the engine thread pushes each `RequestOutput` back with `loop.call_soon_threadsafe`.
 PyTorch releases the GIL inside kernels, so HTTP handling and the model overlap.
+
+Give it an `EngineConfig` rather than a built engine where possible: the engine is then
+built on the engine thread, so every PyTorch op runs on that one thread. On CPU this
+matters. Each thread that runs PyTorch ops gets its own OpenMP thread team, and once
+there are more OpenMP threads than cores, GNU OpenMP stops spin-waiting between
+parallel regions. That made each decode step about 30% slower in our measurements.
 """
 
 from __future__ import annotations
@@ -12,8 +18,9 @@ import logging
 import threading
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
+from minivllm.config import EngineConfig
 from minivllm.engine import LLMEngine
 from minivllm.sampling_params import SamplingParams
 from minivllm.sequence import RequestOutput
@@ -26,8 +33,10 @@ class EngineDeadError(RuntimeError):
 
 
 class AsyncLLMEngine:
-    def __init__(self, engine: LLMEngine):
-        self.engine = engine
+    def __init__(self, engine: LLMEngine | EngineConfig, on_ready: Callable[[LLMEngine], None] | None = None):
+        """`engine`: a built engine, or a config to build it on the engine thread. `on_ready(engine)`
+        runs on the engine thread before serving starts (e.g. to load LoRA adapters)."""
+        self.engine: LLMEngine | None = engine if isinstance(engine, LLMEngine) else None
         self._lock = threading.Lock()
         self._inbox: list[tuple[str, object, SamplingParams]] = []
         self._aborts: list[str] = []
@@ -35,8 +44,13 @@ class AsyncLLMEngine:
         self._wakeup = threading.Event()
         self._stopped = False
         self.started_at = time.time()
-        self._thread = threading.Thread(target=self._run, name="minivllm-engine", daemon=True)
+        self._ready = threading.Event()
+        self._init_error: BaseException | None = None
+        self._thread = threading.Thread(target=self._run, args=(engine, on_ready), name="minivllm-engine", daemon=True)
         self._thread.start()
+        self._ready.wait()
+        if self._init_error is not None:
+            raise self._init_error
 
     # ------------------------------------------------------------------ engine thread
     def _deliver(self, rid: str, item) -> None:
@@ -45,7 +59,17 @@ class AsyncLLMEngine:
             loop, q = entry
             loop.call_soon_threadsafe(q.put_nowait, item)
 
-    def _run(self) -> None:
+    def _run(self, engine, on_ready) -> None:
+        try:
+            if self.engine is None:
+                self.engine = LLMEngine(engine)
+            if on_ready is not None:
+                on_ready(self.engine)
+        except BaseException as e:  # reported to the constructor
+            self._init_error = e
+            return
+        finally:
+            self._ready.set()
         eng = self.engine
         while not self._stopped:
             with self._lock:

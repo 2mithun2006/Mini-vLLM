@@ -72,9 +72,11 @@ class ModelRunner:
         from minivllm.layers.linear import Linear
 
         backend = "triton" if self.device.type == "cuda" else "cpu"
-        for mod in self.model.modules():
-            if isinstance(mod, Linear):
+        for name, mod in self.model.named_modules():
+            if isinstance(mod, Linear) and name != "lm_head":
                 mod.quantize_(fmt, group_size, backend)
+        if self.cfg.extra.get("quantize_lm_head", True):
+            self.model.quantize_embeddings_(backend)  # INT8 for the embedding / LM head in both modes
         if self.device.type == "cuda":
             torch.cuda.empty_cache()
 
@@ -86,8 +88,12 @@ class ModelRunner:
             if isinstance(mod, Linear):
                 total += mod.weight_nbytes()
         for name, p in self.model.named_parameters():
-            if "proj" not in name:  # embeddings, norms, lm_head (already counted if Linear)
+            if "proj" not in name and not name.startswith("lm_head"):  # embeddings, norms
                 total += p.numel() * p.element_size()
+        if self.model.head_q is not None:
+            total += self.model.head_q.nbytes()
+        if self.model.embed_q is not None and self.model.embed_q is not self.model.head_q:
+            total += self.model.embed_q.nbytes()
         return total
 
     def kv_bytes_per_block(self) -> int:
@@ -190,7 +196,8 @@ class ModelRunner:
     def execute(self, segs: list[Segment], use_graph: bool = True) -> torch.Tensor:
         """Run one forward pass; returns float32 logits for the requested rows, in segment order."""
         decode_only = all(len(s.token_ids) == 1 and s.num_logits == 1 for s in segs)
-        if use_graph and decode_only and self.graphs and len(segs) <= self.max_graph_bs and self.lora_manager is None:
+        no_lora = all(s.lora_id is None for s in segs)
+        if use_graph and decode_only and no_lora and self.graphs and len(segs) <= self.max_graph_bs:
             return self._replay_graph(segs)
         input_ids, positions, meta, logits_idx = self._build(segs)
         if self.lora_manager is not None:
@@ -213,6 +220,8 @@ class ModelRunner:
         sizes = [b for b in [1, 2, 4, 8, 16, 24, 32, 48, 64, 96, 128, 160, 192, 256, 320, 384, 512] if b <= max_bs]
         if max_bs not in sizes:
             sizes.append(max_bs)
+        if self.lora_manager is not None:
+            self.lora_manager.clear()  # graphs are captured without adapters and only replayed for base-model batches
         max_blocks = _cdiv(self.max_model_len, self.block_size)
         dev = self.device
         n = max(sizes)

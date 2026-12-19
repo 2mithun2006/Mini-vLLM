@@ -1,0 +1,43 @@
+{
+  "name": "feature_quantization",
+  "time": "2026-12-19 07:59:10",
+  "device": {
+    "python": "3.13.18",
+    "torch": "2.16.0+cu132",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "threads": 4
+  },
+  "model": "Qwen2.5-0.5B-Instruct",
+  "eval_tokens": 16384,
+  "window": 512,
+  "rows": [
+    {
+      "label": "bf16",
+      "weights_bytes": 988065536,
+      "ppl": 17.430175395484888,
+      "tok_s_b1": 20.95104056903109,
+      "tok_s_b16": 162.77530550445775
+    },
+    {
+      "label": "int8",
+      "weights_bytes": 495928576,
+      "ppl": 17.36650892941866,
+      "tok_s_b1": 20.8967235578484,
+      "tok_s_b16": 71.79647367243169
+    },
+    {
+      "label": "int4 g128",
+      "weights_bytes": 338162944,
+      "ppl": 21.454432611365352,
+      "tok_s_b1": 30.609532479526365,
+      "tok_s_b16": 83.69403654070943
+    },
+    {
+      "label": "int4 g64",
+      "weights_bytes": 360527104,
+      "ppl": 20.33125413903534,
+      "tok_s_b1": 27.425534661800345,
+      "tok_s_b16": 78.71410172536474
+    }
+  ]
+}

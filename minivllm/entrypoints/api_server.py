@@ -333,12 +333,16 @@ def add_engine_args(parser: argparse.ArgumentParser) -> None:
             parser.add_argument(flag, type=int, default=default)
         elif isinstance(default, float):
             parser.add_argument(flag, type=float, default=default)
+        elif isinstance(default, tuple):
+            parser.add_argument(flag, nargs="+", default=default)
         else:
             parser.add_argument(flag, default=default)
 
 
 def engine_config_from_args(args) -> EngineConfig:
     kw = {f.name: getattr(args, f.name) for f in fields(EngineConfig) if f.name not in ("extra",) and hasattr(args, f.name)}
+    if "lora_target_modules" in kw:
+        kw["lora_target_modules"] = tuple(kw["lora_target_modules"])
     for k in ("num_kv_blocks", "max_model_len"):
         if kw.get(k) in ("None", "", None):
             kw[k] = None
@@ -364,12 +368,17 @@ def main(argv=None):
     cfg = engine_config_from_args(args)
     if args.lora_modules:
         cfg.enable_lora = True
-    engine = LLMEngine(cfg)
-    for spec in args.lora_modules:
-        name, path = spec.split("=", 1)
-        engine.runner.lora_manager.load_adapter(name, path)
+        cfg.max_loras = max(cfg.max_loras, len(args.lora_modules))
+
+    def load_loras(engine: LLMEngine) -> None:
+        for spec in args.lora_modules:
+            lora_name, path = spec.split("=", 1)
+            engine.load_lora(lora_name, path)
+
+    # the engine is built and run on one thread (see async_engine.py for why)
+    async_engine = AsyncLLMEngine(cfg, on_ready=load_loras)
     name = args.served_model_name or os.path.basename(os.path.normpath(args.model))
-    app = build_app(AsyncLLMEngine(engine), name)
+    app = build_app(async_engine, name)
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 
 

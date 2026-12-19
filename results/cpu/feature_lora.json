@@ -1,0 +1,36 @@
+{
+  "name": "feature_lora",
+  "time": "2026-12-19 08:04:15",
+  "device": {
+    "python": "3.13.18",
+    "torch": "2.16.0+cu132",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "threads": 4
+  },
+  "model": "Qwen2.5-0.5B-Instruct",
+  "num_adapters": 50,
+  "rank": 8,
+  "targets": [
+    "q_proj",
+    "v_proj"
+  ],
+  "adapter_load_s": 0.15391656399970088,
+  "rows": [
+    {
+      "label": "base model, no LoRA support",
+      "tok_s": 195.32486898915465
+    },
+    {
+      "label": "LoRA engine, base requests",
+      "tok_s": 201.34130151044766
+    },
+    {
+      "label": "1 adapter for all requests",
+      "tok_s": 190.63743615317898
+    },
+    {
+      "label": "50 adapters, round-robin",
+      "tok_s": 130.05664918912314
+    }
+  ]
+}

@@ -89,18 +89,45 @@ class CausalLM(nn.Module):
             self.lm_head = None
         else:
             self.lm_head = Linear(cfg.hidden_size, cfg.vocab_size, bias=False)
+        # Set by quantize_embeddings_(): INT8 tables for the input embedding and the LM head
+        # (the same object when the two are tied).
+        self.embed_q = None
+        self.head_q = None
+        self.act_dtype = None
+
+    def embed(self, input_ids: torch.Tensor) -> torch.Tensor:
+        if self.embed_q is not None:
+            return self.embed_q.embed(input_ids, self.act_dtype)
+        return self.embed_tokens(input_ids)
 
     def forward(self, input_ids, positions, kv_caches, meta: AttentionMetadata) -> torch.Tensor:
         """Returns final hidden states [T, hidden] (call `compute_logits` on the rows you need)."""
-        h = self.embed_tokens(input_ids)
+        h = self.embed(input_ids)
         for layer, kv in zip(self.layers, kv_caches):
             h = layer(positions, h, kv, meta, self.rotary)
         return self.norm(h)
 
     def compute_logits(self, hidden: torch.Tensor) -> torch.Tensor:
+        if self.head_q is not None:
+            return self.head_q.matmul(hidden)
         if self.lm_head is None:
             return F.linear(hidden, self.embed_tokens.weight)
         return self.lm_head(hidden)
+
+    @torch.no_grad()
+    def quantize_embeddings_(self, backend: str) -> None:
+        """INT8 (per-row) embedding table and LM head. For a 0.5B model with a 152K vocabulary the
+        tied embedding is ~27% of all weights and is read in full at every decode step."""
+        from minivllm.layers.quant import QuantizedWeight
+
+        self.act_dtype = self.embed_tokens.weight.dtype
+        if self.lm_head is None:
+            qw = QuantizedWeight(self.embed_tokens.weight.data, "int8", backend=backend)
+            self.embed_q = self.head_q = qw
+            self.embed_tokens = None
+        else:
+            self.head_q = QuantizedWeight(self.lm_head.weight.data, "int8", backend=backend)
+            self.lm_head = None
 
     def set_attention_backend(self, backend: str) -> None:
         for layer in self.layers:

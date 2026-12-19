@@ -51,7 +51,11 @@ class LLMEngine:
         if cfg.enable_lora:
             from minivllm.layers.lora import LoRAManager
 
-            self.runner.lora_manager = LoRAManager(self.runner.model, cfg.max_loras, cfg.max_lora_rank, self.device, self.dtype)
+            if cfg.speculative_model:
+                raise ValueError("speculative decoding together with LoRA adapters is not supported")
+
+            self.runner.lora_manager = LoRAManager(self.runner.model, cfg.max_loras, cfg.max_lora_rank, self.device, self.dtype,
+                                                   cfg.lora_target_modules)
 
         num_blocks = self._num_kv_blocks()
         self.runner.allocate_kv_cache(num_blocks)
@@ -79,7 +83,7 @@ class LLMEngine:
         self.seqs: dict[str, Sequence] = {}
         self.stats = {"steps": 0, "prompt_tokens": 0, "generated_tokens": 0, "spec_proposed": 0, "spec_accepted": 0}
 
-        if self.device.type == "cuda" and cfg.use_cuda_graph and not cfg.enable_lora:
+        if self.device.type == "cuda" and cfg.use_cuda_graph:  # graphs serve base-model decode batches
             try:
                 self.runner.capture_cuda_graphs()
                 if self.draft_runner:
@@ -123,6 +127,8 @@ class LLMEngine:
             "kv_blocks": self.runner.num_blocks,
             "kv_usage": self.block_manager.usage(),
         }
+        if self.runner.lora_manager is not None:
+            r["lora_bytes"] = self.runner.lora_manager.nbytes()
         if self.draft_runner:
             r["draft_weights_bytes"] = self.draft_runner.weight_bytes()
             r["draft_kv_cache_bytes"] = self.draft_runner.num_blocks * self.draft_runner.kv_bytes_per_block()
@@ -161,6 +167,12 @@ class LLMEngine:
         if seq is not None:
             self.sampler.release(seq.seq_id)
         self.seqs.pop(request_id, None)
+
+    def load_lora(self, name: str, path: str) -> int:
+        """Load a PEFT LoRA adapter; returns the id to pass as SamplingParams(lora_id=...)."""
+        if self.runner.lora_manager is None:
+            raise ValueError("start the engine with enable_lora=True")
+        return self.runner.lora_manager.load_adapter(name, path)
 
     def has_unfinished_requests(self) -> bool:
         return self.scheduler.has_unfinished()

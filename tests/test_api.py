@@ -16,13 +16,11 @@ NAME = "test-model"
 @pytest.fixture(scope="module")
 def client(dtype, device):
     from minivllm.config import EngineConfig
-    from minivllm.engine import LLMEngine
     from minivllm.entrypoints.api_server import build_app
     from minivllm.entrypoints.async_engine import AsyncLLMEngine
 
-    eng = LLMEngine(EngineConfig(model=model_path(QWEN2), dtype=str(dtype).split(".")[-1], device=str(device),
-                                 kv_cache_memory_gb=0.25, use_cuda_graph=False, max_model_len=512))
-    aeng = AsyncLLMEngine(eng)
+    aeng = AsyncLLMEngine(EngineConfig(model=model_path(QWEN2), dtype=str(dtype).split(".")[-1], device=str(device),
+                                       kv_cache_memory_gb=0.25, use_cuda_graph=False, max_model_len=512))
     server = uvicorn.Server(uvicorn.Config(build_app(aeng, NAME), host="127.0.0.1", port=8765, log_level="warning"))
     th = threading.Thread(target=server.run, daemon=True)
     th.start()

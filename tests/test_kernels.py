@@ -138,3 +138,32 @@ def test_w4a16_triton_matches_reference(M, N, K, gs):
     x, w = torch.randn(M, K), torch.randn(N, K)
     p, s, z = quantize_int4(w, gs)
     torch.testing.assert_close(w4a16_matmul(x, p, s, z, gs), x @ dequantize_int4(p, s, z, gs).T, atol=1e-3, rtol=1e-4)
+
+
+@pytest.mark.parametrize("bounds,rank,R", [((), 8, 8), ((48, 64), 4, 8), ((40,), 16, 16)])
+def test_lora_kernels_match_reference(bounds, rank, R):
+    """Per-token multi-LoRA: rows use different adapters (or none), fused sub-projections split the output."""
+    from minivllm.kernels.lora import lora_expand, lora_shrink
+
+    torch.manual_seed(0)
+    T, K, L, N = 11, 96, 3, 80
+    nsub = len(bounds) + 1
+    x = torch.randn(T, K)
+    A = torch.randn(L, nsub * R, K) * 0.1
+    B = torch.randn(L, N, R) * 0.1
+    A.view(L, nsub, R, K)[:, :, rank:] = 0  # adapters with rank < R are zero-padded
+    B[:, :, rank:] = 0
+    y0 = torch.randn(T, N)
+    rows = [0, 2, 3, 4, 7, 8, 10]  # rows 1, 5, 6, 9 are base-model rows and must not change
+    slots = [2, 0, 0, 1, 2, 2, 1]
+    tok = torch.tensor(rows, dtype=torch.int32)
+    sl = torch.tensor(slots, dtype=torch.int32)
+    v = lora_shrink(x, A, tok, sl)
+    y = lora_expand(v, B, tok, sl, y0.clone(), R, bounds)
+    ref = y0.clone()
+    edges = [0, *bounds, N]
+    for t, s in zip(rows, slots):
+        for j in range(nsub):
+            lo, hi = edges[j], edges[j + 1]
+            ref[t, lo:hi] += B[s, lo:hi] @ (A[s, j * R : (j + 1) * R] @ x[t])
+    torch.testing.assert_close(y, ref, atol=1e-4, rtol=1e-4)

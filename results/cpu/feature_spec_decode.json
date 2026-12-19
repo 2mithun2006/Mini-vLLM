@@ -1,0 +1,52 @@
+{
+  "name": "feature_spec_decode",
+  "time": "2026-12-19 08:02:33",
+  "device": {
+    "python": "3.13.18",
+    "torch": "2.16.0+cu132",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "threads": 4
+  },
+  "target": "Qwen2.5-1.5B-Instruct",
+  "draft": "Qwen2.5-0.5B-Instruct",
+  "batch_size": 1,
+  "max_tokens": 128,
+  "rows": [
+    {
+      "label": "target only",
+      "k": 0,
+      "tok_s": 11.28587988350535,
+      "tokens": 512,
+      "elapsed_s": 45.36642293600016,
+      "acceptance": null,
+      "tokens_per_target_pass": 1.0
+    },
+    {
+      "label": "draft k=2",
+      "k": 2,
+      "tok_s": 10.684809432569907,
+      "tokens": 512,
+      "elapsed_s": 47.918496182000126,
+      "acceptance": 0.7568238213399504,
+      "tokens_per_target_pass": 2.513647642679901
+    },
+    {
+      "label": "draft k=4",
+      "k": 4,
+      "tok_s": 11.949752411120384,
+      "tokens": 512,
+      "elapsed_s": 42.846076001000256,
+      "acceptance": 0.6826568265682657,
+      "tokens_per_target_pass": 3.7306273062730626
+    },
+    {
+      "label": "draft k=6",
+      "k": 6,
+      "tok_s": 10.716185065024456,
+      "tokens": 512,
+      "elapsed_s": 47.77819689500029,
+      "acceptance": 0.5520684736091298,
+      "tokens_per_target_pass": 4.312410841654779
+    }
+  ]
+}

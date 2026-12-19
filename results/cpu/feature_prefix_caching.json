@@ -1,0 +1,55 @@
+{
+  "name": "feature_prefix_caching",
+  "time": "2026-12-19 07:53:24",
+  "device": {
+    "python": "3.13.18",
+    "torch": "2.16.0+cu132",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "threads": 4
+  },
+  "model": "Qwen2.5-0.5B-Instruct",
+  "rows": [
+    {
+      "prefix_len": 256,
+      "prefix_caching": false,
+      "ttft_mean": 0.1623156950001127,
+      "ttft_after_first": 0.15857587720010996,
+      "hit_rate": 0.0
+    },
+    {
+      "prefix_len": 256,
+      "prefix_caching": true,
+      "ttft_mean": 0.08406858716671195,
+      "ttft_after_first": 0.06872893400004614,
+      "hit_rate": 0.7373271889400922
+    },
+    {
+      "prefix_len": 1024,
+      "prefix_caching": false,
+      "ttft_mean": 0.5513476763333074,
+      "ttft_after_first": 0.5254843142000027,
+      "hit_rate": 0.0
+    },
+    {
+      "prefix_len": 1024,
+      "prefix_caching": true,
+      "ttft_mean": 0.16625465400003728,
+      "ttft_after_first": 0.0782075101999908,
+      "hit_rate": 0.807061790668348
+    },
+    {
+      "prefix_len": 2048,
+      "prefix_caching": false,
+      "ttft_mean": 1.111907204666674,
+      "ttft_after_first": 1.0942272940000293,
+      "hit_rate": 0.0
+    },
+    {
+      "prefix_len": 2048,
+      "prefix_caching": true,
+      "ttft_mean": 0.2872052609999021,
+      "ttft_after_first": 0.08144106199988528,
+      "hit_rate": 0.8199871877001922
+    }
+  ]
+}

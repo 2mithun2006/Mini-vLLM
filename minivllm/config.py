@@ -154,10 +154,12 @@ class EngineConfig:
     speculative_model: str | None = None
     num_speculative_tokens: int = 4
 
-    # Multi-LoRA serving
+    # Multi-LoRA serving: adapter stacks (max_loras x max_lora_rank) are pre-allocated
+    # for lora_target_modules, before the KV cache is sized.
     enable_lora: bool = False
-    max_loras: int = 64
+    max_loras: int = 8
     max_lora_rank: int = 16
+    lora_target_modules: tuple = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 
     tokenizer: str | None = None
     extra: dict = field(default_factory=dict)
@@ -180,5 +182,6 @@ class EngineConfig:
             }[self.dtype]
         dev = self.resolved_device()
         if dev.type == "cuda":
-            return torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+            # Native bf16 tensor cores need sm80+ (Ampere); e.g. a T4 (sm75) gets float16.
+            return torch.bfloat16 if torch.cuda.get_device_capability(dev)[0] >= 8 else torch.float16
         return torch.float32

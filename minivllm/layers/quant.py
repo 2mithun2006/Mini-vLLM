@@ -120,6 +120,11 @@ class QuantizedWeight:
             return wt.t().contiguous().to(dtype)
         return dequantize_int4(self.q, self.scale, self.zero, self.group_size, dtype)
 
+    def embed(self, ids: torch.Tensor, dtype) -> torch.Tensor:
+        """Row lookup (INT8 only): used when this weight doubles as an embedding table."""
+        assert self.fmt == "int8"
+        return self.q.index_select(0, ids).to(dtype) * self._for_dtype(self.scale, dtype).index_select(0, ids)[:, None]
+
     def _for_dtype(self, t: torch.Tensor, dtype) -> torch.Tensor:
         key = (id(t), dtype)
         if key not in self._dtype_cache:
